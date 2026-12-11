@@ -22,7 +22,4 @@ services:
 
 volumes:
   wa-data:
-    # Pinned to the pre-rename volume name: it holds the WhatsApp session DB,
-    # bot.db and media. Letting compose derive the name from the new project
-    # name would create a fresh empty volume and lose the session.
-    name: rust-wa-bot_wa-data
+    # Holds the WhatsApp session DB, bot.db and media.

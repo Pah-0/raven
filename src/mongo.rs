@@ -38,7 +38,7 @@ impl MongoUsers {
             .map(|s| s.to_string())
             .filter(|s| !s.is_empty())
             .or_else(|| opts.default_database.clone())
-            .unwrap_or_else(|| "rustwabot".to_string());
+            .unwrap_or_else(|| "raven".to_string());
         opts.default_database = Some(dbname.clone());
         opts.app_name = Some("raven".to_string());
         let client = mongodb::Client::with_options(opts).context("mongodb client")?;

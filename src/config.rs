@@ -135,7 +135,7 @@ pub struct Config {
     pub defer_below_secs: i64,
     /// MongoDB connection string for bans + sudoers (DATABASE_URL). Empty = SQLite.
     pub database_url: String,
-    /// Mongo database name override (MONGO_DB); falls back to the URI's db, then `rustwabot`.
+    /// Mongo database name override (MONGO_DB); falls back to the URI's db, then `raven`.
     pub mongo_db_name: Option<String>,
     /// Device OS name shown in WhatsApp's Linked devices list (DEVICE_OS).
     /// Applied at pairing time; changing it later needs a re-pair to take effect.
