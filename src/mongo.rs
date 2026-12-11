@@ -1,4 +1,4 @@
-use crate::db::{BanRow, Db};
+use crate::db::{BanRow, Db, SudoRow};
 use anyhow::Context as _;
 use futures::StreamExt as _;
 use mongodb::bson::{doc, Document};
@@ -198,6 +198,28 @@ impl UsersStore {
             Ok(out)
         } else {
             self.fallback.list_sudo()
+        }
+    }
+
+    pub async fn list_sudo_detailed(&self) -> anyhow::Result<Vec<SudoRow>> {
+        if let Some(m) = &self.mongo {
+            let mut cursor = m.sudoers.find(doc! {}).await?;
+            let mut out = Vec::new();
+            while let Some(doc) = cursor.next().await {
+                if let Ok(doc) = doc {
+                    if let Ok(id) = doc.get_str("_id") {
+                        out.push(SudoRow {
+                            user_key: id.to_string(),
+                            added_by: doc.get_str("added_by").unwrap_or("").to_string(),
+                            created_at: doc.get_i64("created_at").unwrap_or(0),
+                        });
+                    }
+                }
+            }
+            out.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.user_key.cmp(&b.user_key)));
+            Ok(out)
+        } else {
+            self.fallback.list_sudo_detailed()
         }
     }
 

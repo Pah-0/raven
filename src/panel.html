@@ -138,6 +138,16 @@
   .sudo-row:last-child { border-bottom:none; }
   .sudo-row .who-name { font-weight:600; }
   .sudo-row .who-id { color:var(--muted); font-size:12px; }
+  .owner-card { display:flex; align-items:center; gap:14px; flex-wrap:wrap; padding:14px; border:1px solid var(--line); border-radius:16px; background:rgba(255,255,255,.04); margin-bottom:14px; }
+  .owner-card .stats-line { color:var(--muted); font-size:13px; }
+  .owner-card .stats-line b { color:var(--text); }
+  .person-btn { padding:2px 9px; min-height:28px; font-size:12px; }
+  tr.detail > td { background:rgba(255,255,255,.025); }
+  .detail-box { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .detail-box h4 { margin:0 0 8px; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .detail-box ul { margin:0; padding-left:16px; font-size:13px; }
+  .detail-box li { margin-bottom:5px; overflow-wrap:anywhere; }
+  @media (max-width:640px) { .detail-box { grid-template-columns:1fr; } }
   @media (max-width:640px) {
     header.top { padding:10px 14px; gap:10px; }
     main { padding:16px 12px 32px; }
@@ -198,6 +208,16 @@
 </header>
 <main>
   <div class="cards" id="stats"></div>
+
+  <section class="panel">
+    <h2>Owner &amp; people</h2>
+    <div id="ownerCard"></div>
+    <div id="peopleErr" class="bad"></div>
+    <div class="tablewrap"><table><thead><tr>
+      <th></th><th>User</th><th>Role</th><th>Links</th><th>Downloads</th><th>Bans issued</th><th>Status</th>
+    </tr></thead><tbody id="peopleBody"></tbody></table></div>
+    <p class="dim" style="font-size:13px">Click a user to see the links they created and who they banned.</p>
+  </section>
 
   <section class="panel">
     <h2>Media &amp; links</h2>
@@ -373,6 +393,7 @@ async function loadMedia(reset) {
 }
 async function loadStats() {
   const s = await api('/api/stats');
+  sessionRole = (s.session && s.session.role) || 'owner';
   $('stats').innerHTML =
     '<div class="stat"><b>' + s.media + '</b><span>media files</span></div>' +
     '<div class="stat"><b>' + fmtBytes(s.bytes) + '</b><span>stored</span></div>' +
@@ -432,8 +453,111 @@ async function loadSudo() {
   const j = await api('/api/sudo');
   $('sudoList').textContent = j.sudoers.length ? j.sudoers.join(', ') : 'No sudoers.';
 }
+let usersCache = [], bansCache = null, detailCache = {}, sessionRole = 'owner';
+function attachAvatars(scope) {
+  scope.querySelectorAll('.p-av').forEach(av => {
+    const p = usersCache[+av.dataset.i];
+    if (!p || !p.picture) return;
+    const img = new Image();
+    img.alt = '';
+    img.onload = () => av.replaceChildren(img);
+    img.onerror = () => {};
+    img.src = p.picture;
+  });
+}
+function rolePill(role) {
+  const cls = role === 'owner' ? 'pill2 ok' : (role === 'sudo' || role === 'dev') ? 'pill2 warn' : 'pill2 dim';
+  const label = role === 'owner' ? 'Owner' : role === 'sudo' ? 'Sudoer' : role === 'dev' ? 'Dev' : 'User';
+  return '<span class="' + cls + '">' + label + '</span>';
+}
+function personName(p) { return p.name || (p.role === 'owner' ? 'Owner' : p.primary); }
+function personStats(p) {
+  return '<b>' + p.active_links + '</b> active / <b>' + p.links + '</b> links · <b>' + p.downloads + '</b> downloads · ' + fmtBytes(p.bytes) + ' stored' +
+    (p.bans_issued ? ' · <b>' + p.bans_issued + '</b> bans issued' : '');
+}
+function detailHtml(p, d) {
+  const now = Math.floor(Date.now()/1000);
+  let h = '';
+  if (p.banned) h += '<p class="bad" style="margin:0 0 10px">Currently banned by ' + esc(p.banned.by_owner ? 'owner' : 'sudo') +
+    (p.banned.banned_by ? ' <span class="mono">(' + esc(p.banned.banned_by) + ')</span>' : '') +
+    (p.banned.reason ? ' - ' + esc(p.banned.reason) : '') + ' · ' + fmtWhen(p.banned.created_at) + '</p>';
+  h += '<div class="detail-box"><div><h4>Links created (' + d.links.length + ' shown)</h4>';
+  h += d.links.length ? '<ul>' + d.links.map(m =>
+    '<li><a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.file_name) + '</a> <span class="mono dim">' + esc(m.token) + '</span>' +
+    ' · ' + fmtBytes(m.size) + ' · ' + m.downloads + ' hits · ' + expiryText(m, now) + '</li>').join('') + '</ul>'
+    : '<p class="dim" style="margin:0">No links recorded.</p>';
+  h += '</div><div><h4>Bans issued (' + p.bans_issued + ')</h4>';
+  h += d.issued.length ? '<ul>' + d.issued.map(b =>
+    '<li><span class="mono">' + esc(b.user) + '</span>' + (b.reason ? ' - ' + esc(b.reason) : '') + ' · ' + fmtWhen(b.created_at) + '</li>').join('') + '</ul>'
+    : '<p class="dim" style="margin:0">Has not banned anyone.</p>';
+  if (p.role === 'sudo') {
+    h += '<h4 style="margin-top:12px">Sudo</h4><p class="dim" style="margin:0">Since ' + fmtWhen(p.sudo_since) +
+      (p.sudo_added_by ? ' · added by <span class="mono">' + esc(p.sudo_added_by) + '</span>' : '') + '</p>';
+  }
+  return h + '</div></div>';
+}
+async function togglePerson(i, btn) {
+  const row = $('detail-' + i), p = usersCache[i];
+  if (!row || !p) return;
+  if (!row.hidden) { row.hidden = true; btn.textContent = '▸'; return; }
+  btn.textContent = '▾';
+  if (!detailCache[i]) {
+    try {
+      const j = await api('/api/media?limit=100&offset=0&q=' + encodeURIComponent(p.primary));
+      const mine = (j.media || []).filter(m => p.ids.includes(m.sender_pn) || p.ids.includes(m.sender_lid));
+      if (!bansCache) bansCache = (await api('/api/bans')).bans || [];
+      const issued = bansCache.filter(b => p.ids.includes(b.banned_by) || (b.by_owner && p.role === 'owner' && !b.banned_by));
+      detailCache[i] = { links: mine, issued };
+    } catch (e) {
+      row.innerHTML = '<td colspan="7" class="bad">' + esc(e.message) + '</td>';
+      row.hidden = false;
+      return;
+    }
+  }
+  row.innerHTML = '<td colspan="7">' + detailHtml(p, detailCache[i]) + '</td>';
+  row.hidden = false;
+}
+window.togglePerson = togglePerson;
+function renderPeople() {
+  const owners = usersCache.map((p, i) => [p, i]).filter(([p]) => p.role === 'owner');
+  const oc = $('ownerCard');
+  oc.innerHTML = owners.length ? owners.map(([p, i]) =>
+    '<div class="owner-card"><span class="avatar sm p-av" data-i="' + i + '">' + esc(initials(personName(p))) + '</span>' +
+    '<div><div class="who-name" style="font-weight:700;font-size:16px">' + esc(personName(p)) + ' ' + rolePill('owner') + '</div>' +
+    '<div class="mono dim">' + esc(p.ids.join(' · ')) + '</div></div>' +
+    '<span class="stats-line">' + personStats(p) + '</span></div>').join('')
+    : (sessionRole === 'sudo' ? '<p class="dim" style="font-size:13px">Owner details are only visible to owner sessions.</p>' : '');
+  attachAvatars(oc);
+  $('peopleBody').innerHTML = usersCache.map((p, i) =>
+    '<tr><td><button class="person-btn" onclick="togglePerson(' + i + ', this)">▸</button></td>' +
+    '<td><span class="avatar sm p-av" data-i="' + i + '">' + esc(initials(personName(p))) + '</span> <b>' + esc(personName(p)) + '</b>' +
+    (p.is_self ? ' <span class="dim">(you)</span>' : '') +
+    '<br><span class="mono dim">' + esc(p.ids.join(' · ')) + '</span></td>' +
+    '<td>' + rolePill(p.role) + '</td>' +
+    '<td><b>' + p.links + '</b> <span class="dim">(' + p.active_links + ' live · ' + fmtBytes(p.bytes) + ')</span>' +
+    (p.last_link_at ? '<br><span class="dim">last ' + fmtWhen(p.last_link_at) + '</span>' : '') + '</td>' +
+    '<td>' + p.downloads + '</td>' +
+    '<td>' + p.bans_issued + '</td>' +
+    '<td>' + (p.banned ? '<span class="pill2 bad">banned</span>' : '<span class="pill2 ok">active</span>') +
+    (p.role === 'sudo' && p.sudo_since ? '<br><span class="dim">sudo since ' + fmtWhen(p.sudo_since) + '</span>' : '') + '</td></tr>' +
+    '<tr class="detail" id="detail-' + i + '" hidden></tr>').join('')
+    || '<tr><td colspan="7" class="dim">No people recorded yet.</td></tr>';
+  attachAvatars($('peopleBody'));
+}
+async function loadUsers() {
+  try {
+    const j = await api('/api/users');
+    usersCache = j.users || [];
+    detailCache = {}; bansCache = null;
+    $('peopleErr').textContent = '';
+    renderPeople();
+  } catch (e) {
+    if (e.message === 'unauthorized') throw e;
+    $('peopleErr').textContent = e.message;
+  }
+}
 async function refreshAll() {
-  try { await loadStats(); await loadMedia(true); await loadBans(); await loadSudo(); }
+  try { await loadStats(); await loadMedia(true); await loadUsers(); await loadBans(); await loadSudo(); }
   catch (e) { if (e.message !== 'unauthorized') $('mediaErr').textContent = e.message; }
 }
 $('searchBtn').addEventListener('click', () => { mediaQuery = $('q').value.trim(); loadMedia(true).catch(e => alert(e.message)); });

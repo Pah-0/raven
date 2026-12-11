@@ -11,7 +11,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tower::ServiceExt;
 
 /// Shared auth check for /api/*: session cookie (owner password login or
@@ -477,6 +477,254 @@ async fn stats(State(state): State<AppState>, headers: HeaderMap) -> Response {
     .into_response()
 }
 
+fn uf_find(parent: &mut HashMap<String, String>, x: &str) -> String {
+    match parent.get(x) {
+        None => {
+            parent.insert(x.to_string(), x.to_string());
+            x.to_string()
+        }
+        Some(p) if p == x => x.to_string(),
+        Some(p) => {
+            let p = p.clone();
+            let r = uf_find(parent, &p);
+            parent.insert(x.to_string(), r.clone());
+            r
+        }
+    }
+}
+
+fn uf_union(parent: &mut HashMap<String, String>, a: &str, b: &str) {
+    if a.is_empty() || b.is_empty() || a == b {
+        return;
+    }
+    let ra = uf_find(parent, a);
+    let rb = uf_find(parent, b);
+    if ra != rb {
+        parent.insert(rb, ra);
+    }
+}
+
+fn person_mut<'a>(persons: &'a mut HashMap<String, Person>, root: &str) -> &'a mut Person {
+    persons.entry(root.to_string()).or_insert_with(|| Person { role: "user".to_string(), ..Default::default() })
+}
+
+#[derive(Default)]
+struct Person {
+    ids: Vec<String>,
+    role: String,
+    name: Option<String>,
+    picture: Option<String>,
+    links: i64,
+    active_links: i64,
+    downloads: i64,
+    bytes: i64,
+    last_link_at: i64,
+    bans_issued: i64,
+    banned: Option<Value>,
+    sudo_since: i64,
+    sudo_added_by: String,
+}
+
+fn role_rank(role: &str) -> i32 {
+    match role {
+        "owner" => 0,
+        "dev" => 1,
+        "sudo" => 2,
+        _ => 3,
+    }
+}
+
+/// Everyone with recorded activity (owner, devs, sudoers, link creators,
+/// ban actors/targets) with per-user stats. PN+LID ids of one person are
+/// merged using sender pairs from media rows. Sudo sessions do not see
+/// owner entries.
+async fn users(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    let session = match require_auth(&state, &headers) {
+        Ok(s) => s,
+        Err(r) => return r,
+    };
+    let owner_session = session.role == PanelRole::Owner;
+    let now = now_ts();
+
+    let link_stats = state.db.media_stats_by_sender(now).unwrap_or_default();
+
+    // Merge PN<->LID pairs seen on media rows (one person, two ids).
+    let mut parent: HashMap<String, String> = HashMap::new();
+    for s in &link_stats {
+        uf_union(&mut parent, &s.pn, &s.lid);
+    }
+    let canon = |parent: &mut HashMap<String, String>, id: &str| -> String {
+        if id.is_empty() { String::new() } else { uf_find(parent, id) }
+    };
+
+    let mut persons: HashMap<String, Person> = HashMap::new();
+    for s in &link_stats {
+        let key = if !s.pn.is_empty() { &s.pn } else { &s.lid };
+        let root = canon(&mut parent, key);
+        let p = person_mut(&mut persons, &root);
+        for id in [&s.pn, &s.lid] {
+            if !id.is_empty() && !p.ids.contains(&id.to_string()) {
+                p.ids.push(id.to_string());
+            }
+        }
+        p.links += s.links;
+        p.active_links += s.active_links;
+        p.downloads += s.downloads;
+        p.bytes += s.bytes;
+        p.last_link_at = p.last_link_at.max(s.last_created_at);
+    }
+
+    for id in &state.cfg.owners {
+        let root = canon(&mut parent, id);
+        let p = person_mut(&mut persons, &root);
+        if !p.ids.contains(id) { p.ids.push(id.clone()); }
+        p.role = "owner".to_string();
+    }
+    for id in &state.cfg.devs {
+        let root = canon(&mut parent, id);
+        let p = person_mut(&mut persons, &root);
+        if !p.ids.contains(id) { p.ids.push(id.clone()); }
+        if role_rank(&p.role) > role_rank("dev") { p.role = "dev".to_string(); }
+    }
+    for row in state.users.list_sudo_detailed().await.unwrap_or_default() {
+        let root = canon(&mut parent, &row.user_key);
+        let p = person_mut(&mut persons, &root);
+        if !p.ids.contains(&row.user_key) { p.ids.push(row.user_key.clone()); }
+        if role_rank(&p.role) > role_rank("sudo") { p.role = "sudo".to_string(); }
+        if row.created_at > 0 && (p.sudo_since == 0 || row.created_at < p.sudo_since) {
+            p.sudo_since = row.created_at;
+        }
+        if p.sudo_added_by.is_empty() && !row.added_by.is_empty() {
+            p.sudo_added_by = row.added_by.clone();
+        }
+    }
+
+    let bans = state.users.list_bans().await.unwrap_or_default();
+    let owner_fallback = state.cfg.owners.iter().next().cloned().unwrap_or_default();
+    for b in &bans {
+        let troot = canon(&mut parent, &b.user_key);
+        let p = person_mut(&mut persons, &troot);
+        if !p.ids.contains(&b.user_key) { p.ids.push(b.user_key.clone()); }
+        p.banned = Some(json!({
+            "by_owner": b.by_owner, "banned_by": b.banned_by,
+            "reason": b.reason, "created_at": b.created_at,
+        }));
+        let actor_key = if !b.banned_by.is_empty() { b.banned_by.clone() } else if b.by_owner { owner_fallback.clone() } else { String::new() };
+        if !actor_key.is_empty() {
+            let aroot = canon(&mut parent, &actor_key);
+            let p = person_mut(&mut persons, &aroot);
+            if !p.ids.contains(&actor_key) { p.ids.push(actor_key.clone()); }
+            p.bans_issued += 1;
+        }
+    }
+
+    // Display names from pushnames captured on incoming messages.
+    let names = state.db.list_user_names().unwrap_or_default();
+    let mut mem_names = state.user_names.lock().unwrap().clone();
+    mem_names.extend(names);
+    for p in persons.values_mut() {
+        if p.name.is_none() {
+            for id in &p.ids {
+                if let Some(n) = mem_names.get(id) {
+                    if !n.is_empty() {
+                        p.name = Some(n.clone());
+                        break;
+                    }
+                }
+            }
+        }
+        if p.role.is_empty() { p.role = "user".to_string(); }
+    }
+
+    // Pictures: sudoer cache has them; fetch (and cache) for owners too.
+    {
+        let cache = state.sudo_profiles.lock().unwrap();
+        for p in persons.values_mut() {
+            for id in &p.ids {
+                if let Some(c) = cache.get(id) {
+                    if p.picture.is_none() { p.picture = c.picture_url.clone(); }
+                    if p.name.is_none() && c.name != "Sudoer" { p.name = Some(c.name.clone()); }
+                }
+            }
+        }
+    }
+    let client = state.wa_client.lock().unwrap().clone();
+    if let Some(client) = &client {
+        use whatsapp_rust::wacore::iq::contacts::ProfilePictureType;
+        use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget};
+        let ttl = state.cfg.profile_cache_ttl_secs;
+        for p in persons.values_mut() {
+            if p.role != "owner" || p.picture.is_some() { continue; }
+            let stale = p.ids.iter().all(|id| {
+                state.sudo_profiles.lock().unwrap()
+                    .get(id).map(|c| now - c.fetched_at >= ttl).unwrap_or(true)
+            });
+            if !stale { continue; }
+            let mut picture_url: Option<String> = None;
+            'outer: for id in &p.ids {
+                for form in [format!("{id}@s.whatsapp.net"), format!("{id}@lid")] {
+                    let Ok(jid) = form.parse::<whatsapp_rust::Jid>() else { continue };
+                    for ty in [ProfilePictureType::Full, ProfilePictureType::Preview] {
+                        let outcome = client.pictures().lookup(
+                            ProfilePictureRequest::new(ProfilePictureTarget::Contact(&jid.to_non_ad()), ty)
+                                .timeout(Some(std::time::Duration::from_secs(10))),
+                        ).await;
+                        if let Ok(outcome) = outcome {
+                            if let Some(pic) = outcome.found() {
+                                picture_url = Some(pic.url.clone());
+                                break 'outer;
+                            }
+                        }
+                    }
+                }
+            }
+            if p.picture.is_none() { p.picture = picture_url.clone(); }
+            if let Some(first) = p.ids.first() {
+                state.sudo_profiles.lock().unwrap().insert(
+                    first.clone(),
+                    crate::state::ProfileCache {
+                        name: p.name.clone().unwrap_or_else(|| "Owner".to_string()),
+                        picture_url,
+                        fetched_at: now,
+                    },
+                );
+            }
+        }
+    }
+
+    let session_ids: HashSet<String> = session.ids.iter().cloned().collect();
+    let mut out: Vec<(String, Person)> = persons.into_iter().collect();
+    if !owner_session {
+        out.retain(|(_, p)| p.role != "owner");
+    }
+    out.sort_by(|a, b| {
+        role_rank(&a.1.role).cmp(&role_rank(&b.1.role))
+            .then(b.1.links.cmp(&a.1.links))
+            .then(a.0.cmp(&b.0))
+    });
+    Json(json!({
+        "users": out.iter().map(|(root, p)| json!({
+            "ids": p.ids,
+            "primary": root,
+            "role": p.role,
+            "name": p.name,
+            "picture": p.picture,
+            "links": p.links,
+            "active_links": p.active_links,
+            "downloads": p.downloads,
+            "bytes": p.bytes,
+            "last_link_at": p.last_link_at,
+            "bans_issued": p.bans_issued,
+            "banned": p.banned,
+            "sudo_since": p.sudo_since,
+            "sudo_added_by": p.sudo_added_by,
+            "is_self": p.ids.iter().any(|i| session_ids.contains(i)),
+        })).collect::<Vec<_>>(),
+        "total_links": link_stats.iter().map(|s| s.links).sum::<i64>(),
+    }))
+    .into_response()
+}
+
 #[derive(Deserialize)]
 struct PageQuery {
     limit: Option<i64>,
@@ -885,5 +1133,6 @@ pub fn router(state: AppState) -> Router {
         .route("/api/bans", get(list_bans).post(add_ban))
         .route("/api/bans/{user}", axum::routing::delete(remove_ban))
         .route("/api/sudo", get(list_sudo))
+        .route("/api/users", get(users))
         .with_state(state)
 }

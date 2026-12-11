@@ -35,6 +35,25 @@ pub struct MediaRow {
 }
 
 #[derive(Debug, Clone)]
+pub struct SudoRow {
+    pub user_key: String,
+    pub added_by: String,
+    pub created_at: i64,
+}
+
+/// Aggregate link activity for one media creator (sender pn/lid pair).
+#[derive(Debug, Clone)]
+pub struct SenderStats {
+    pub pn: String,
+    pub lid: String,
+    pub links: i64,
+    pub active_links: i64,
+    pub downloads: i64,
+    pub bytes: i64,
+    pub last_created_at: i64,
+}
+
+#[derive(Debug, Clone)]
 pub struct BanRow {
     pub user_key: String,
     pub by_owner: bool,
@@ -274,6 +293,28 @@ impl Db {
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
+    /// Per-creator aggregates. Rows are grouped by sender PN when present,
+    /// else LID; MAX() recovers the paired id from rows that carry both.
+    pub fn media_stats_by_sender(&self, now: i64) -> anyhow::Result<Vec<SenderStats>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare(
+            "SELECT MAX(sender_pn), MAX(sender_lid), COUNT(*), \
+             SUM(CASE WHEN revoked = 0 AND (expires_at = 0 OR expires_at > ?1) THEN 1 ELSE 0 END), \
+             COALESCE(SUM(downloads), 0), COALESCE(SUM(size), 0), MAX(created_at) \
+             FROM media GROUP BY CASE WHEN sender_pn != '' THEN sender_pn ELSE sender_lid END",
+        )?;
+        let rows = stmt.query_map(params![now], |r| Ok(SenderStats {
+            pn: r.get(0)?,
+            lid: r.get(1)?,
+            links: r.get(2)?,
+            active_links: r.get(3)?,
+            downloads: r.get(4)?,
+            bytes: r.get(5)?,
+            last_created_at: r.get(6)?,
+        }))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     pub fn count_media(&self) -> anyhow::Result<i64> {
         let conn = self.lock();
         Ok(conn.query_row("SELECT COUNT(*) FROM media", [], |r| r.get(0))?)
@@ -400,6 +441,17 @@ impl Db {
         let conn = self.lock();
         let mut stmt = conn.prepare("SELECT user_key FROM sudoers ORDER BY user_key")?;
         let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
+    pub fn list_sudo_detailed(&self) -> anyhow::Result<Vec<SudoRow>> {
+        let conn = self.lock();
+        let mut stmt = conn.prepare("SELECT user_key, added_by, created_at FROM sudoers ORDER BY created_at, user_key")?;
+        let rows = stmt.query_map([], |r| Ok(SudoRow {
+            user_key: r.get(0)?,
+            added_by: r.get(1)?,
+            created_at: r.get(2)?,
+        }))?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
