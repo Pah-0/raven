@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: taiki-e/upload-rust-binary-action@main
         with:
-          bin: rust-wa-bot
+          bin: raven
           target: ${{ matrix.target }}
           token: ${{ secrets.GITHUB_TOKEN }}
           checksum: sha256
@@ -79,12 +79,12 @@ jobs:
       - name: Archive and checksum
         run: |
           cd target/aarch64-linux-android/release
-          tar -czf "$GITHUB_WORKSPACE/rust-wa-bot-aarch64-linux-android.tar.gz" rust-wa-bot
+          tar -czf "$GITHUB_WORKSPACE/raven-aarch64-linux-android.tar.gz" raven
           cd "$GITHUB_WORKSPACE"
-          sha256sum rust-wa-bot-aarch64-linux-android.tar.gz > rust-wa-bot-aarch64-linux-android.tar.gz.sha256
+          sha256sum raven-aarch64-linux-android.tar.gz > raven-aarch64-linux-android.tar.gz.sha256
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
           files: |
-            rust-wa-bot-aarch64-linux-android.tar.gz
-            rust-wa-bot-aarch64-linux-android.tar.gz.sha256
+            raven-aarch64-linux-android.tar.gz
+            raven-aarch64-linux-android.tar.gz.sha256

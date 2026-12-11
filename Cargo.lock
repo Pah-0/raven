@@ -2217,7 +2217,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust-wa-bot"
+name = "raven"
 version = "0.1.0"
 dependencies = [
  "anyhow",

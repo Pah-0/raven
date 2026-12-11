@@ -1172,7 +1172,7 @@ async fn handle(ctx: MessageContext, state: AppState) {
 }
 
 fn restart_self() -> ! {
-    let exe = std::env::current_exe().unwrap_or_else(|_| "rust-wa-bot".into());
+    let exe = std::env::current_exe().unwrap_or_else(|_| "raven".into());
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     #[cfg(unix)]
     {

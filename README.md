@@ -1,4 +1,4 @@
-# rust-wa-bot
+# Raven
 
 A pure-Rust WhatsApp bot built on [`whatsapp-rust`](https://crates.io/crates/whatsapp-rust) 0.8,
 inspired by the neonize/`neon_bot` setup in `~/work/neon_bot` (same command names and
@@ -103,7 +103,7 @@ curl http://127.0.0.1:8080/healthz
 # panel: https://your-public-host/panel   (put BASE_URL / reverse proxy in front of :8080)
 ```
 
-Without Docker: `cargo build --release`, run `./target/release/rust-wa-bot` with the
+Without Docker: `cargo build --release`, run `./target/release/raven` with the
 env set. State (`whatsapp.db`, `bot.db`, `media/`) must persist across restarts -
 the compose file mounts a `wa-data` volume for exactly that.
 

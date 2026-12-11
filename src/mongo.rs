@@ -40,7 +40,7 @@ impl MongoUsers {
             .or_else(|| opts.default_database.clone())
             .unwrap_or_else(|| "rustwabot".to_string());
         opts.default_database = Some(dbname.clone());
-        opts.app_name = Some("rust-wa-bot".to_string());
+        opts.app_name = Some("raven".to_string());
         let client = mongodb::Client::with_options(opts).context("mongodb client")?;
         let db = client.database(&dbname);
         tokio::time::timeout(Duration::from_secs(15), db.run_command(doc! { "ping": 1 }))

@@ -1,8 +1,8 @@
 [package]
-name = "rust-wa-bot"
+name = "raven"
 version = "0.1.0"
 edition = "2021"
-description = "Rust WhatsApp bot (whatsapp-rust) with timed media download links and a web panel, ported in spirit from neon_bot/neonize"
+description = "Raven: Rust WhatsApp bot (whatsapp-rust) with timed media download links and a web panel, ported in spirit from neon_bot/neonize"
 license = "GPL-3.0-or-later"
 
 [dependencies]
