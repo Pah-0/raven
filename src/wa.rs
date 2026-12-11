@@ -1203,7 +1203,7 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
     let mut builder = Bot::builder()
         .with_backend(backend)
         // Linked-devices display name: the library default os is "rust";
-        // show a plain OS name instead (DEVICE_OS, default Ubuntu).
+        // show a plain name instead (DEVICE_OS, default raven).
         .with_device_props(
             whatsapp_rust::wacore::store::DevicePropsOverride::new().with_os(state.cfg.device_os.clone()),
         )
