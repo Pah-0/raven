@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0f1c">
+<title>Panel</title>
+<style>
+  :root {
+    --bg: #0a0f1c;
+    --card: rgba(255,255,255,0.045);
+    --card2: rgba(255,255,255,0.07);
+    --line: rgba(255,255,255,0.09);
+    --text: #e8edf7;
+    --muted: #8b97b0;
+    --accent: #34d399;
+    --accent-soft: rgba(52,211,153,0.14);
+    --down: #f87171;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .glow { position: fixed; border-radius: 50%; filter: blur(90px); opacity: .5; pointer-events: none; z-index: 0; }
+  .glow.a { width:46vmax;height:46vmax;left:-16vmax;top:-18vmax;background:radial-gradient(circle,#1f6feb 0%,transparent 65%);animation:drift 22s ease-in-out infinite alternate; }
+  .glow.b { width:40vmax;height:40vmax;right:-14vmax;bottom:-16vmax;background:radial-gradient(circle,#0f9d76 0%,transparent 65%);animation:drift 26s ease-in-out infinite alternate-reverse; }
+  @keyframes drift { from{transform:translate3d(0,0,0) scale(1)} to{transform:translate3d(6vmax,4vmax,0) scale(1.12)} }
+  @keyframes rise { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:none} }
+  @keyframes spin { to{transform:rotate(1turn)} }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)} 70%{box-shadow:0 0 0 9px rgba(52,211,153,0)} 100%{box-shadow:0 0 0 0 rgba(52,211,153,0)} }
+
+  .hidden { display:none!important; }
+  .dim { color:var(--muted); } .bad { color:var(--down); } .ok { color:var(--accent); } .warn { color:var(--warn); }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; word-break:break-all; }
+  a { color:var(--accent); }
+
+  /* ---------- login (centred dialog) ---------- */
+  #loginWrap { min-height:100vh; display:grid; place-items:center; padding:24px; position:relative; z-index:1; }
+  .login-card {
+    width:min(420px,100%); padding:34px 30px 26px; border-radius:26px;
+    background:var(--card); border:1px solid var(--line);
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    box-shadow:0 30px 80px rgba(0,0,0,.45);
+    animation:rise .6s cubic-bezier(.2,.8,.2,1) both;
+    text-align:center;
+  }
+  .who { display:flex; align-items:center; gap:16px; margin-bottom:26px; text-align:left; }
+  .avatar-wrap { position:relative; flex:none; }
+  .avatar {
+    width:68px;height:68px;border-radius:50%;object-fit:cover;display:grid;place-items:center;
+    background:linear-gradient(140deg,#1b2740,#111a2c);border:1px solid var(--line);
+    color:var(--muted);font-size:26px;font-weight:600;letter-spacing:.5px;overflow:hidden;
+  }
+  .avatar img { width:100%;height:100%;object-fit:cover;display:block; }
+  .avatar.sm { width:40px;height:40px;font-size:15px; }
+  .halo { position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent;
+    background:conic-gradient(from 0deg,var(--accent),#38bdf8,#a78bfa,var(--accent)) border-box;
+    -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude; opacity:.85; animation:spin 9s linear infinite; }
+  .avatar-wrap.offline .halo { opacity:.25; animation-play-state:paused; }
+  .name { font-size:20px;font-weight:650;line-height:1.25;overflow-wrap:anywhere; }
+  .name.sm { font-size:16px; }
+  .sub { color:var(--muted);font-size:13px;margin-top:4px; }
+  .pill { margin-left:auto;display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;
+    font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+    background:var(--accent-soft);color:var(--accent);border:1px solid rgba(52,211,153,.25);white-space:nowrap; }
+  .pill.offline { background:rgba(248,113,113,.12);color:var(--down);border-color:rgba(248,113,113,.28); }
+  .dot { width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:pulse 2s infinite; }
+  .pill.offline .dot { animation:none; }
+  .login-card h1 { font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 16px;text-align:left; }
+  #err { color:var(--down); min-height:20px; font-size:13px; text-align:left; }
+  input {
+    background:rgba(0,0,0,.28); color:var(--text); border:1px solid var(--line);
+    border-radius:12px; padding:11px 13px; font-size:14px; width:100%;
+  }
+  input:focus { outline:none; border-color:rgba(52,211,153,.5); box-shadow:0 0 0 3px rgba(52,211,153,.15); }
+  button {
+    background:rgba(255,255,255,.06); color:var(--text); border:1px solid var(--line);
+    border-radius:10px; padding:6px 12px; cursor:pointer; font-size:13px; margin:1px 2px;
+    transition:background .15s,border-color .15s;
+  }
+  button:hover { background:rgba(255,255,255,.11); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.danger { background:rgba(248,113,113,.12); border-color:rgba(248,113,113,.35); }
+  button.danger:hover { background:rgba(248,113,113,.22); }
+  button.primary { background:linear-gradient(100deg,#0f9d76,#34d399); border-color:transparent; color:#04120c; font-weight:700; }
+  button.primary:hover { filter:brightness(1.1); }
+  .login-btn { width:100%; padding:11px; font-size:14px; margin-top:12px; }
+
+  /* ---------- app / manager ---------- */
+  header.top {
+    position:sticky; top:0; z-index:2; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    background:rgba(10,15,28,.72); border-bottom:1px solid var(--line);
+    padding:12px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  }
+  header.top .sp { flex:1; }
+  main { padding:22px 20px 40px; max-width:1180px; margin:0 auto; position:relative; z-index:1; animation:rise .5s cubic-bezier(.2,.8,.2,1) both; }
+  .cards { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:24px; }
+  .stat {
+    background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px 20px; min-width:160px;
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  }
+  .stat b { font-size:26px; display:block; font-weight:650; overflow-wrap:anywhere; }
+  .stat span { color:var(--muted); font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
+  section.panel {
+    background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px;
+    margin-bottom:24px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  }
+  section.panel h2 { font-size:15px; margin:0 0 14px; letter-spacing:.06em; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .row input { width:auto; }
+  .row input[type=search] { min-width:260px; flex:1; max-width:420px; }
+  table { width:100%; border-collapse:collapse; }
+  th,td { padding:10px 11px; text-align:left; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
+  tbody tr:hover td { background:rgba(255,255,255,.03); }
+  tr:last-child td { border-bottom:none; }
+  .pill2 { padding:2px 9px; border-radius:999px; font-size:12px; border:1px solid var(--line); white-space:nowrap; }
+  .foot { color:var(--muted); font-size:12px; margin-top:6px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  /* mobile: tables scroll sideways instead of crushing, controls stack */
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; border-radius:14px; }
+  .tablewrap table { min-width:700px; }
+  button { min-height:36px; }
+  input { min-height:40px; }
+  .sudo-chip {
+    display:inline-flex; align-items:center; gap:9px; padding:6px 14px 6px 7px; border-radius:999px;
+    background:rgba(255,255,255,.05); border:1px solid var(--line); cursor:pointer; font-size:13px;
+  }
+  .sudo-chip:hover { background:rgba(255,255,255,.11); }
+  .sudo-chip.selected { border-color:rgba(52,211,153,.6); box-shadow:0 0 0 3px rgba(52,211,153,.15); }
+  .sudo-chip .avatar.sm { width:34px; height:34px; font-size:13px; }
+  .sudo-row { display:flex; align-items:center; gap:12px; padding:8px 4px; border-bottom:1px solid var(--line); }
+  .sudo-row:last-child { border-bottom:none; }
+  .sudo-row .who-name { font-weight:600; }
+  .sudo-row .who-id { color:var(--muted); font-size:12px; }
+  @media (max-width:640px) {
+    header.top { padding:10px 14px; gap:10px; }
+    main { padding:16px 12px 32px; }
+    section.panel { padding:14px; border-radius:16px; }
+    .row input[type=search] { min-width:0; flex:1 1 100%; max-width:none; }
+    #banUser, #banReason { flex:1 1 140px; min-width:0; }
+    .cards { display:grid; grid-template-columns:1fr 1fr; }
+    .stat { min-width:0; padding:12px 14px; }
+    .stat b { font-size:21px; }
+    .who { flex-wrap:wrap; }
+    .pill { margin-left:0; }
+    th, td { padding:8px; }
+    .avatar { width:58px; height:58px; }
+    .login-card { padding:26px 20px 20px; }
+  }
+  @media (prefers-reduced-motion: reduce){ *{animation:none!important} }
+</style>
+</head>
+<body>
+<div class="glow a"></div><div class="glow b"></div>
+
+<div id="loginWrap">
+  <div class="login-card" id="loginCard">
+    <div class="who">
+      <div class="avatar-wrap offline" id="loginAvatarWrap">
+        <div class="halo"></div>
+        <div class="avatar" id="loginAvatar">··</div>
+      </div>
+      <div>
+        <div class="name" id="loginName">WhatsApp bot</div>
+        <div class="sub">WhatsApp bot · web panel</div>
+      </div>
+      <span class="pill offline" id="loginPill"><span class="dot"></span><span id="loginPillText">Offline</span></span>
+    </div>
+    <h1>Panel login</h1>
+    <div id="err"></div>
+    <form id="loginForm">
+      <input type="password" id="password" placeholder="Panel password" autocomplete="current-password" required>
+      <button class="primary login-btn" type="submit">Log in</button>
+    </form>
+    <div class="divider" style="height:1px;background:linear-gradient(90deg,transparent,var(--line),transparent);margin:22px 0 16px"></div>
+    <p class="dim" style="font-size:13px;text-align:left;margin:0">Sudoers? <a href="/sudo">Log in with a WhatsApp code</a></p>
+  </div>
+</div>
+
+<div id="app" class="hidden">
+<header class="top">
+  <div class="avatar-wrap offline" id="headAvatarWrap" style="display:flex">
+    <div class="avatar sm" id="headAvatar">··</div>
+  </div>
+  <div>
+    <div class="name sm" id="headName">WhatsApp bot</div>
+    <div class="sub" style="margin-top:0" id="headSub">Web panel</div>
+  </div>
+  <span class="pill offline" id="conn"><span class="dot"></span><span id="connText">Offline</span></span>
+  <span class="sp"></span>
+  <button id="logoutBtn">Log out</button>
+</header>
+<main>
+  <div class="cards" id="stats"></div>
+
+  <section class="panel">
+    <h2>Media &amp; links</h2>
+    <div class="row">
+      <input type="search" id="q" placeholder="Search file, token, sender, chat…">
+      <button id="searchBtn">Search</button>
+      <button id="moreBtn">Load more</button>
+      <span id="mediaCount" class="dim"></span>
+    </div>
+    <div id="mediaErr" class="bad"></div>
+    <div class="tablewrap"><table><thead><tr>
+      <th>File</th><th>Sender</th><th>Size</th><th>Created</th><th>Expires</th><th>Hits</th><th>Status</th><th>Actions</th>
+    </tr></thead><tbody id="mediaBody"></tbody></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Banned users</h2>
+    <form class="row" id="banForm">
+      <input id="banUser" placeholder="User id (phone number or LID, @/+ ok)" size="34" required>
+      <input id="banReason" placeholder="Reason (optional)" size="26">
+      <button class="primary" type="submit">Ban</button>
+    </form>
+    <div id="banErr" class="bad"></div>
+    <div class="tablewrap"><table><thead><tr><th>User</th><th>By</th><th>Reason</th><th>Banned at</th><th></th></tr></thead>
+    <tbody id="banBody"></tbody></table></div>
+  </section>
+
+  <section class="panel">
+    <h2>Sudoers</h2>
+    <div id="sudoList" class="dim">…</div>
+    <p class="dim" style="font-size:13px">Manage sudoers from WhatsApp with the sudo command (owner only).</p>
+  </section>
+  <div class="foot"><span id="footLive">checking…</span><span>auto-refresh 30s</span></div>
+</main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let hadSession = false;
+async function api(path, opts={}) {
+  const r = await fetch(path, {credentials:'same-origin', headers:{'Content-Type':'application/json'}, ...opts});
+  if (r.status === 401) { showLogin(hadSession ? 'Session expired: log in again.' : undefined); throw new Error('unauthorized'); }
+  const t = await r.text();
+  let j; try { j = JSON.parse(t); } catch { j = {error: t}; }
+  if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.slice(0,2).map(p => p[0].toUpperCase()).join('') || '··';
+}
+function setIdentity(prefix, name, picture) {
+  const nameEl = $(prefix+'Name'), box = $(prefix+'Avatar');
+  if (name) nameEl.textContent = name;
+  if (picture) {
+    const img = new Image();
+    img.alt = name || 'Profile picture';
+    img.onload = () => box.replaceChildren(img);
+    img.onerror = () => { box.textContent = initials(name); };
+    img.src = picture;
+  } else {
+    box.textContent = initials(name || nameEl.textContent);
+  }
+}
+function setOnline(prefix, online) {
+  const pill = $(prefix+'Pill') || $(prefix), wrap = $(prefix+'AvatarWrap');
+  const txt = $(prefix+'PillText') || $(prefix+'Text');
+  if (pill) pill.classList.toggle('offline', !online);
+  if (wrap) wrap.classList.toggle('offline', !online);
+  if (txt) txt.textContent = online ? 'Online' : 'Offline';
+}
+async function loadProfile() {
+  try {
+    const d = await fetch('/api/profile', {cache:'no-store'}).then(r => r.json());
+    if (d.pushname) { setIdentity('login', d.pushname, d.picture); setIdentity('head', d.pushname, d.picture); }
+    setOnline('login', !!d.connected);
+    setOnline('conn', !!d.connected);
+    return d;
+  } catch { return null; }
+}
+async function loadSudoProfiles() {
+  try {
+    const d = await fetch('/api/sudo-profiles', {cache:'no-store'}).then(r => r.json());
+    const list = d.sudoers || [];
+    const wrap = $('sudoChips');
+    if (!wrap) return list;
+    if (!list.length) { wrap.innerHTML = '<span class="dim" style="font-size:12px">No sudoers configured.</span>'; return list; }
+    wrap.innerHTML = '<span class="dim" style="font-size:12px;width:100%">Log in as:</span>';
+    for (const p of list) {
+      const chip = document.createElement('button');
+      chip.type = 'button'; chip.className = 'sudo-chip';
+      chip.innerHTML = '<span class="avatar sm chip-av">' + esc(initials(p.pushname)) + '</span><span>' + esc(p.pushname) + '</span>';
+      if (p.picture) {
+        const img = new Image();
+        img.alt = p.pushname || '';
+        img.onload = () => { const av = chip.querySelector('.chip-av'); if (av) av.replaceChildren(img); };
+        img.onerror = () => {};
+        img.src = p.picture;
+      }
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.sudo-chip').forEach(c => c.classList.remove('selected'));
+        chip.classList.add('selected');
+        $('otpUser').value = p.user;
+        $('otpCode').focus();
+      });
+      wrap.appendChild(chip);
+    }
+    return list;
+  } catch { return []; }
+}
+function showLogin(msg) { $('app').classList.add('hidden'); $('loginWrap').classList.remove('hidden'); $('err').textContent = msg || ''; loadProfile(); }
+function showApp() { hadSession = true; $('loginWrap').classList.add('hidden'); $('app').classList.remove('hidden'); loadProfile(); refreshAll(); }
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/api/login', {method:'POST', body: JSON.stringify({password: $('password').value})});
+    $('err').textContent = ''; showApp();
+  } catch (err) { $('err').textContent = err.message; }
+});
+$('logoutBtn').addEventListener('click', async () => { hadSession = false; try { await fetch('/api/logout', {method:'POST', credentials:'same-origin'}); } catch {} location.reload(); });
+
+function fmtBytes(n) { const u=['B','KB','MB','GB','TB']; let i=0; while (n>=1024 && i<u.length-1){n/=1024;i++;} return (i? n.toFixed(1)+' ' : Math.round(n)+' ') + u[i]; }
+function fmtWhen(ts) { return ts ? esc(new Date(ts*1000).toISOString().replace('T',' ').slice(0,16)) + ' UTC' : '-'; }
+function expiryText(m, now) {
+  if (m.revoked) return '<span class="bad">revoked</span>';
+  if (!m.expires_at) return '<span class="ok">never</span>';
+  if (m.expires_at <= now) return '<span class="bad">expired</span>';
+  const s = m.expires_at - now, d = Math.floor(s/86400), h = Math.floor(s%86400/3600), mi = Math.floor(s%3600/60);
+  return 'in ' + (d ? d+'d'+h+'h' : h ? h+'h'+mi+'m' : mi+'m') + '<br><span class="dim">' + fmtWhen(m.expires_at) + '</span>';
+}
+async function act(id) {
+  const [op, arg] = id.split(':');
+  try {
+    if (op === 'del' && confirm('Delete this media file and its link permanently?')) await api('/api/media/'+arg, {method:'DELETE'});
+    else if (op === 'revoke' && confirm('Revoke this link? The file is kept and can be un-revoked.')) await api('/api/media/'+arg+'/revoke', {method:'POST'});
+    else if (op === 'unrevoke') await api('/api/media/'+arg+'/unrevoke', {method:'POST'});
+    else if (op === 'extend') { const d = prompt('Extend by how long? e.g. 5h, 30m, 2d, 0 = never', '5h'); if (d) await api('/api/media/'+arg+'/extend', {method:'POST', body: JSON.stringify({duration:d})}); }
+    else if (op === 'unban' && confirm('Unban this user?')) await api('/api/bans/'+encodeURIComponent(arg), {method:'DELETE'});
+    else return;
+    refreshAll();
+  } catch (e) { alert(e.message); }
+}
+async function copyLink(url) { try { await navigator.clipboard.writeText(url); } catch { prompt('Copy link:', url); } }
+window.act = act; window.copyLink = copyLink;
+
+let mediaOffset = 0, mediaQuery = '';
+async function loadMedia(reset) {
+  if (reset) { mediaOffset = 0; $('mediaBody').innerHTML = ''; }
+  const j = await api('/api/media?limit=100&offset=' + mediaOffset + '&q=' + encodeURIComponent(mediaQuery));
+  const now = Math.floor(Date.now()/1000);
+  const rows = j.media.map(m => '<tr>' +
+    '<td><a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.file_name) + '</a><br><span class="mono dim">' + esc(m.token) + '</span><br><span class="mono dim">#' + m.id + '</span></td>' +
+    '<td class="mono">' + esc(m.sender_pn || m.sender_lid || m.sender_jid) + '<br><span class="dim">' + esc(m.sender_jid) + '</span></td>' +
+    '<td>' + fmtBytes(m.size) + '</td><td>' + fmtWhen(m.created_at) + '</td><td>' + expiryText(m, now) + '</td>' +
+    '<td>' + m.downloads + (m.last_downloaded_at ? '<br><span class="dim">' + fmtWhen(m.last_downloaded_at) + '</span>' : '') + '</td>' +
+    '<td>' + (m.revoked ? '<span class="pill2 bad">revoked</span>' : (!m.expires_at || m.expires_at > now) ? '<span class="pill2 ok">live</span>' : '<span class="pill2 warn">expired</span>') + (m.deferred ? '<br><span class="dim">not fetched yet</span>' : '') + '</td>' +
+    '<td style="white-space:nowrap">' +
+      '<button onclick="copyLink(\'' + esc(m.url) + '\')">Copy</button>' +
+      '<button onclick="act(\'extend:' + m.id + '\')">Extend</button>' +
+      (m.revoked ? '<button onclick="act(\'unrevoke:' + m.id + '\')">Unrevoke</button>' : '<button onclick="act(\'revoke:' + m.id + '\')">Revoke</button>') +
+      '<button class="danger" onclick="act(\'del:' + m.id + '\')">Delete</button></td></tr>').join('');
+  $('mediaBody').insertAdjacentHTML('beforeend', rows || (reset ? '<tr><td colspan="8" class="dim">No media.</td></tr>' : ''));
+  mediaOffset += j.media.length;
+  $('mediaCount').textContent = j.media.length ? (j.total + ' total') : '';
+  $('moreBtn').disabled = mediaOffset >= j.total;
+}
+async function loadStats() {
+  const s = await api('/api/stats');
+  $('stats').innerHTML =
+    '<div class="stat"><b>' + s.media + '</b><span>media files</span></div>' +
+    '<div class="stat"><b>' + fmtBytes(s.bytes) + '</b><span>stored</span></div>' +
+    '<div class="stat"><b>' + s.bans + '</b><span>banned users</span></div>' +
+    '<div class="stat"><b>' + s.sudoers + '</b><span>sudoers</span></div>';
+  setOnline('conn', !!s.connected);
+  $('footLive').textContent = 'updated just now';
+  if (s.session && s.session.role === 'sudo') {
+    const list = await loadSudoProfiles();
+    const me = list.find(p => (s.session.ids || []).includes(p.user));
+    if (me) {
+      setIdentity('head', me.pushname, me.picture);
+      $('headSub').textContent = 'Sudo session';
+    }
+  }
+}
+async function loadBans() {
+  const j = await api('/api/bans');
+  $('banBody').innerHTML = j.bans.map(b => '<tr><td class="mono">' + esc(b.user) + '</td><td>' + esc(b.by_owner ? 'owner' : 'sudo') + (b.banned_by ? '<br><span class="mono dim">' + esc(b.banned_by) + '</span>' : '') + '</td><td>' + esc(b.reason || '-') + '</td><td>' + fmtWhen(b.created_at) + '</td><td><button class="danger" onclick="act(\'unban:' + esc(b.user) + '\')">Unban</button></td></tr>').join('') || '<tr><td colspan="5" class="dim">No bans.</td></tr>';
+}
+async function loadSudo() {
+  // Sudoers as a list with picture + name + id (from /api/sudo-profiles).
+  try {
+    const d = await fetch('/api/sudo-profiles', {cache:'no-store'}).then(r => r.json());
+    const list = d.sudoers || [];
+    const wrap = $('sudoList');
+    if (!list.length) { wrap.textContent = 'No sudoers.'; return; }
+    wrap.innerHTML = '';
+    for (const p of list) {
+      const row = document.createElement('div');
+      row.className = 'sudo-row';
+      const av = document.createElement('span');
+      av.className = 'avatar sm';
+      av.textContent = initials(p.pushname);
+      if (p.picture) {
+        const img = new Image();
+        img.alt = p.pushname || '';
+        img.onload = () => av.replaceChildren(img);
+        img.onerror = () => {};
+        img.src = p.picture;
+      }
+      const label = document.createElement('span');
+      const hasName = p.pushname && p.pushname !== p.user && p.pushname !== 'Sudoer';
+      const nameEl = document.createElement('span');
+      nameEl.className = 'who-name';
+      nameEl.textContent = hasName ? p.pushname : p.user;
+      const idEl = document.createElement('span');
+      idEl.className = 'who-id mono';
+      idEl.textContent = hasName ? p.user : '';
+      label.append(nameEl);
+      if (hasName) { label.append(document.createTextNode(' ')); label.append(idEl); }
+      row.append(av, label);
+      wrap.appendChild(row);
+    }
+    return;
+  } catch {}
+  const j = await api('/api/sudo');
+  $('sudoList').textContent = j.sudoers.length ? j.sudoers.join(', ') : 'No sudoers.';
+}
+async function refreshAll() {
+  try { await loadStats(); await loadMedia(true); await loadBans(); await loadSudo(); }
+  catch (e) { if (e.message !== 'unauthorized') $('mediaErr').textContent = e.message; }
+}
+$('searchBtn').addEventListener('click', () => { mediaQuery = $('q').value.trim(); loadMedia(true).catch(e => alert(e.message)); });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { mediaQuery = $('q').value.trim(); loadMedia(true).catch(err => alert(err.message)); } });
+$('moreBtn').addEventListener('click', () => loadMedia(false).catch(e => alert(e.message)));
+$('banForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  try {
+    await api('/api/bans', {method:'POST', body: JSON.stringify({user: $('banUser').value.trim(), reason: $('banReason').value.trim()})});
+    $('banUser').value = ''; $('banReason').value = ''; refreshAll();
+  } catch (err) { $('banErr').textContent = err.message; }
+});
+
+setInterval(() => { if (!$('app').classList.contains('hidden')) refreshAll(); }, 30000);
+setInterval(loadProfile, 300000);
+loadProfile();
+loadSudoProfiles();
+api('/api/stats').then(showApp).catch(() => showLogin());
+</script>
+</body>
+</html>

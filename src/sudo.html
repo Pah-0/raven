@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0a0f1c">
+<title>Sudo login</title>
+<style>
+  :root {
+    --bg: #0a0f1c;
+    --card: rgba(255,255,255,0.045);
+    --card2: rgba(255,255,255,0.07);
+    --line: rgba(255,255,255,0.09);
+    --text: #e8edf7;
+    --muted: #8b97b0;
+    --accent: #34d399;
+    --accent-soft: rgba(52,211,153,0.14);
+    --down: #f87171;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0; padding: 0;
+    background: var(--bg); color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .glow { position: fixed; border-radius: 50%; filter: blur(90px); opacity: .5; pointer-events: none; z-index: 0; }
+  .glow.a { width:46vmax;height:46vmax;left:-16vmax;top:-18vmax;background:radial-gradient(circle,#1f6feb 0%,transparent 65%);animation:drift 22s ease-in-out infinite alternate; }
+  .glow.b { width:40vmax;height:40vmax;right:-14vmax;bottom:-16vmax;background:radial-gradient(circle,#0f9d76 0%,transparent 65%);animation:drift 26s ease-in-out infinite alternate-reverse; }
+  @keyframes drift { from{transform:translate3d(0,0,0) scale(1)} to{transform:translate3d(6vmax,4vmax,0) scale(1.12)} }
+  @keyframes rise { from{opacity:0;transform:translateY(14px)} to{opacity:1;transform:none} }
+  @keyframes spin { to{transform:rotate(1turn)} }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(52,211,153,.55)} 70%{box-shadow:0 0 0 9px rgba(52,211,153,0)} 100%{box-shadow:0 0 0 0 rgba(52,211,153,0)} }
+
+  .hidden { display:none!important; }
+  .dim { color:var(--muted); } .bad { color:var(--down); } .ok { color:var(--accent); } .warn { color:var(--warn); }
+  .mono { font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:12px; word-break:break-all; }
+  a { color:var(--accent); }
+
+  /* ---------- login (centred dialog) ---------- */
+  #loginWrap { min-height:100vh; display:grid; place-items:center; padding:24px; position:relative; z-index:1; }
+  .login-card {
+    width:min(420px,100%); padding:34px 30px 26px; border-radius:26px;
+    background:var(--card); border:1px solid var(--line);
+    backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    box-shadow:0 30px 80px rgba(0,0,0,.45);
+    animation:rise .6s cubic-bezier(.2,.8,.2,1) both;
+    text-align:center;
+  }
+  .who { display:flex; align-items:center; gap:16px; margin-bottom:26px; text-align:left; }
+  .avatar-wrap { position:relative; flex:none; }
+  .avatar {
+    width:68px;height:68px;border-radius:50%;object-fit:cover;display:grid;place-items:center;
+    background:linear-gradient(140deg,#1b2740,#111a2c);border:1px solid var(--line);
+    color:var(--muted);font-size:26px;font-weight:600;letter-spacing:.5px;overflow:hidden;
+  }
+  .avatar img { width:100%;height:100%;object-fit:cover;display:block; }
+  .avatar.sm { width:40px;height:40px;font-size:15px; }
+  .halo { position:absolute;inset:-5px;border-radius:50%;border:2px solid transparent;
+    background:conic-gradient(from 0deg,var(--accent),#38bdf8,#a78bfa,var(--accent)) border-box;
+    -webkit-mask:linear-gradient(#000 0 0) padding-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor; mask-composite:exclude; opacity:.85; animation:spin 9s linear infinite; }
+  .avatar-wrap.offline .halo { opacity:.25; animation-play-state:paused; }
+  .name { font-size:20px;font-weight:650;line-height:1.25;overflow-wrap:anywhere; }
+  .name.sm { font-size:16px; }
+  .sub { color:var(--muted);font-size:13px;margin-top:4px; }
+  .pill { margin-left:auto;display:inline-flex;align-items:center;gap:8px;padding:7px 13px;border-radius:999px;
+    font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+    background:var(--accent-soft);color:var(--accent);border:1px solid rgba(52,211,153,.25);white-space:nowrap; }
+  .pill.offline { background:rgba(248,113,113,.12);color:var(--down);border-color:rgba(248,113,113,.28); }
+  .dot { width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 0 0 currentColor;animation:pulse 2s infinite; }
+  .pill.offline .dot { animation:none; }
+  .login-card h1 { font-size:15px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 16px;text-align:left; }
+  #err { color:var(--down); min-height:20px; font-size:13px; text-align:left; }
+  input {
+    background:rgba(0,0,0,.28); color:var(--text); border:1px solid var(--line);
+    border-radius:12px; padding:11px 13px; font-size:14px; width:100%;
+  }
+  input:focus { outline:none; border-color:rgba(52,211,153,.5); box-shadow:0 0 0 3px rgba(52,211,153,.15); }
+  button {
+    background:rgba(255,255,255,.06); color:var(--text); border:1px solid var(--line);
+    border-radius:10px; padding:6px 12px; cursor:pointer; font-size:13px; margin:1px 2px;
+    transition:background .15s,border-color .15s;
+  }
+  button:hover { background:rgba(255,255,255,.11); }
+  button:disabled { opacity:.4; cursor:default; }
+  button.danger { background:rgba(248,113,113,.12); border-color:rgba(248,113,113,.35); }
+  button.danger:hover { background:rgba(248,113,113,.22); }
+  button.primary { background:linear-gradient(100deg,#0f9d76,#34d399); border-color:transparent; color:#04120c; font-weight:700; }
+  button.primary:hover { filter:brightness(1.1); }
+  .login-btn { width:100%; padding:11px; font-size:14px; margin-top:12px; }
+
+  /* ---------- app / manager ---------- */
+  header.top {
+    position:sticky; top:0; z-index:2; backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px);
+    background:rgba(10,15,28,.72); border-bottom:1px solid var(--line);
+    padding:12px 20px; display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  }
+  header.top .sp { flex:1; }
+  main { padding:22px 20px 40px; max-width:1180px; margin:0 auto; position:relative; z-index:1; animation:rise .5s cubic-bezier(.2,.8,.2,1) both; }
+  .cards { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:24px; }
+  .stat {
+    background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px 20px; min-width:160px;
+    backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  }
+  .stat b { font-size:26px; display:block; font-weight:650; overflow-wrap:anywhere; }
+  .stat span { color:var(--muted); font-size:12px; letter-spacing:.1em; text-transform:uppercase; }
+  section.panel {
+    background:var(--card); border:1px solid var(--line); border-radius:20px; padding:20px;
+    margin-bottom:24px; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  }
+  section.panel h2 { font-size:15px; margin:0 0 14px; letter-spacing:.06em; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  .row input { width:auto; }
+  .row input[type=search] { min-width:260px; flex:1; max-width:420px; }
+  table { width:100%; border-collapse:collapse; }
+  th,td { padding:10px 11px; text-align:left; border-bottom:1px solid var(--line); font-size:13px; vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:11px; letter-spacing:.12em; text-transform:uppercase; }
+  tbody tr:hover td { background:rgba(255,255,255,.03); }
+  tr:last-child td { border-bottom:none; }
+  .pill2 { padding:2px 9px; border-radius:999px; font-size:12px; border:1px solid var(--line); white-space:nowrap; }
+  .foot { color:var(--muted); font-size:12px; margin-top:6px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  /* mobile: tables scroll sideways instead of crushing, controls stack */
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; border-radius:14px; }
+  .tablewrap table { min-width:700px; }
+  button { min-height:36px; }
+  input { min-height:40px; }
+  .sudo-chip {
+    display:inline-flex; align-items:center; gap:9px; padding:6px 14px 6px 7px; border-radius:999px;
+    background:rgba(255,255,255,.05); border:1px solid var(--line); cursor:pointer; font-size:13px;
+  }
+  .sudo-chip:hover { background:rgba(255,255,255,.11); }
+  .sudo-chip.selected { border-color:rgba(52,211,153,.6); box-shadow:0 0 0 3px rgba(52,211,153,.15); }
+  .sudo-chip .avatar.sm { width:34px; height:34px; font-size:13px; }
+  @media (max-width:640px) {
+    header.top { padding:10px 14px; gap:10px; }
+    main { padding:16px 12px 32px; }
+    section.panel { padding:14px; border-radius:16px; }
+    .row input[type=search] { min-width:0; flex:1 1 100%; max-width:none; }
+    #banUser, #banReason { flex:1 1 140px; min-width:0; }
+    .cards { display:grid; grid-template-columns:1fr 1fr; }
+    .stat { min-width:0; padding:12px 14px; }
+    .stat b { font-size:21px; }
+    .who { flex-wrap:wrap; }
+    .pill { margin-left:0; }
+    th, td { padding:8px; }
+    .avatar { width:58px; height:58px; }
+    .login-card { padding:26px 20px 20px; }
+  }
+  @media (prefers-reduced-motion: reduce){ *{animation:none!important} }
+</style>
+</head>
+<body>
+<div class="glow a"></div><div class="glow b"></div>
+<div id="loginWrap">
+  <div class="login-card">
+    <div class="who">
+      <div class="avatar-wrap offline" id="avatarWrap">
+        <div class="halo"></div>
+        <div class="avatar" id="avatar">··</div>
+      </div>
+      <div>
+        <div class="name" id="botName">WhatsApp bot</div>
+        <div class="sub">Sudo login</div>
+      </div>
+      <span class="pill offline" id="pill"><span class="dot"></span><span id="pillText">Offline</span></span>
+    </div>
+    <h1>Log in as sudoer</h1>
+    <div id="err"></div>
+    <div id="sudoChips" class="row" style="justify-content:flex-start;margin-bottom:12px"></div>
+    <form id="otpForm">
+      <input id="otpUser" placeholder="Your WhatsApp number or LID" style="margin-bottom:10px" required>
+      <button class="login-btn" type="button" id="otpSendBtn" style="margin:0 0 10px">Send code to my WhatsApp PMs</button>
+      <input id="otpCode" placeholder="6-digit code from WhatsApp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+      <button class="primary login-btn" type="submit">Log in with code</button>
+    </form>
+    <p class="dim" style="font-size:12px;text-align:left;margin:12px 0 0">Pick your account above (or type your number/LID), tap "Send code", and enter the 6-digit code sent to your WhatsApp PMs. It works for 10 minutes. Sudo sessions can manage media and bans, but not owners' media or accounts.</p>
+    <p style="font-size:13px;text-align:left;margin:14px 0 0"><a href="/panel">Owner? Log in with password</a></p>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  return parts.slice(0,2).map(p => p[0].toUpperCase()).join('') || '··';
+}
+function setOnline(on) {
+  $('pill').classList.toggle('offline', !on);
+  $('pillText').textContent = on ? 'Online' : 'Offline';
+  $('avatarWrap').classList.toggle('offline', !on);
+}
+async function loadProfile() {
+  try {
+    const d = await fetch('/api/profile', {cache:'no-store'}).then(r => r.json());
+    if (d.pushname) $('botName').textContent = d.pushname;
+    if (d.picture) {
+      const img = new Image(); img.alt = d.pushname || '';
+      img.onload = () => $('avatar').replaceChildren(img);
+      img.onerror = () => { $('avatar').textContent = initials(d.pushname); };
+      img.src = d.picture;
+    } else $('avatar').textContent = initials(d.pushname);
+    setOnline(!!d.connected);
+  } catch {}
+}
+async function loadSudoProfiles() {
+  try {
+    const d = await fetch('/api/sudo-profiles', {cache:'no-store'}).then(r => r.json());
+    const list = d.sudoers || [];
+    const wrap = $('sudoChips');
+    if (!list.length) { wrap.innerHTML = '<span class="dim" style="font-size:12px">No sudoers configured. An owner adds them with the sudo command in WhatsApp.</span>'; return; }
+    wrap.innerHTML = '<span class="dim" style="font-size:12px;width:100%">Log in as:</span>';
+    for (const p of list) {
+      const chip = document.createElement('button');
+      chip.type = 'button'; chip.className = 'sudo-chip';
+      chip.innerHTML = '<span class="avatar sm chip-av">' + esc(initials(p.pushname)) + '</span><span>' + esc(p.pushname) + '</span>';
+      if (p.picture) {
+        const img = new Image(); img.alt = p.pushname || '';
+        img.onload = () => { const av = chip.querySelector('.chip-av'); if (av) av.replaceChildren(img); };
+        img.onerror = () => {};
+        img.src = p.picture;
+      }
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.sudo-chip').forEach(c => c.classList.remove('selected'));
+        chip.classList.add('selected');
+        $('otpUser').value = p.user;
+        $('otpCode').focus();
+      });
+      wrap.appendChild(chip);
+    }
+  } catch {}
+}
+$('otpSendBtn').addEventListener('click', async () => {
+  const user = $('otpUser').value.trim();
+  if (!user) { $('err').textContent = 'Enter your WhatsApp number or LID first (or tap your account above).'; $('otpUser').focus(); return; }
+  const btn = $('otpSendBtn');
+  btn.disabled = true; btn.textContent = 'Sending…';
+  try {
+    const r = await fetch('/api/otp/request', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user})});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    $('err').textContent = '';
+    btn.textContent = 'Code sent: check your WhatsApp PMs';
+    $('otpCode').focus();
+  } catch (err) {
+    $('err').textContent = err.message;
+    btn.textContent = 'Send code to my WhatsApp PMs';
+  }
+  btn.disabled = false;
+});
+$('otpForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('err').textContent = '';
+  try {
+    const r = await fetch('/api/otp/login', {credentials:'same-origin', method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({user: $('otpUser').value.trim(), code: $('otpCode').value.trim()})});
+    const t = await r.text();
+    let j; try { j = JSON.parse(t); } catch { j = {error:t}; }
+    if (!r.ok) throw new Error(j.error || ('HTTP ' + r.status));
+    location.href = '/panel';
+  } catch (err) { $('err').textContent = err.message; }
+});
+loadProfile();
+loadSudoProfiles();
+setInterval(loadProfile, 300000);
+</script>
+</body>
+</html>

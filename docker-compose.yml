@@ -1,0 +1,22 @@
+services:
+  rust-wa-bot:
+    build: .
+    container_name: rust-wa-bot
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # BASE_URL comes from .env (public URL/reverse-proxy origin of this service)
+      WA_DB_PATH: /app/data/whatsapp.db
+      APP_DB_PATH: /app/data/bot.db
+      MEDIA_DIR: /app/data/media
+      HTTP_HOST: 0.0.0.0
+      HTTP_PORT: "8080"
+      RUST_LOG: info
+    ports:
+      # Behind the host nginx; host :8080 may already be taken by other services.
+      - "127.0.0.1:18080:8080"
+    volumes:
+      - wa-data:/app/data
+
+volumes:
+  wa-data:

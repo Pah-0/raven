@@ -1,0 +1,29 @@
+[package]
+name = "rust-wa-bot"
+version = "0.1.0"
+edition = "2021"
+description = "Rust WhatsApp bot (whatsapp-rust) with timed media download links and a web panel, ported in spirit from neon_bot/neonize"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+# Pinned past 0.8.0: crates.io 0.8.0 predates the 2026-12-07 WhatsApp server
+# change (PN prekey fetch -> 400) and its fix, PR #2249 (issue #2247).
+whatsapp-rust = { git = "https://github.com/oxidezap/whatsapp-rust", rev = "90243f5c30e8a7dfb241bded33d0fdaa81789d5a", features = ["sqlite-storage-bundled"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "process", "time", "fs", "io-util", "sync"] }
+axum = "0.8"
+tower-http = { version = "0.6", features = ["fs"] }
+tower = { version = "0.5", features = ["util"] }
+rusqlite = { version = "0.42", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "tracing-log"] }
+anyhow = "1"
+qrcode = "0.14"
+sha2 = "0.10"
+mongodb = "3"
+futures = "0.3"
+
+[profile.release]
+opt-level = 2
