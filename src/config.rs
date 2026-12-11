@@ -180,7 +180,7 @@ impl Config {
                 let h: f64 = get("LINK_TTL_MAX_PUBLIC_HOURS", "24").parse().unwrap_or(24.0);
                 if h == 0.0 { -1 } else { (h * 3600.0) as i64 }
             },
-            device_os: get("DEVICE_OS", "raven"),
+            device_os: get("DEVICE_OS", &format!("Raven (v{})", env!("CARGO_PKG_VERSION"))),
             database_url: std::env::var("DATABASE_URL").unwrap_or_default().trim().to_string(),
             mongo_db_name: std::env::var("MONGO_DB").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             defer_below_secs: {
