@@ -4,21 +4,22 @@
 #   docker run -d --env-file .env -p 8080:8080 -v wa-data:/app/data rust-wa-bot
 #
 # Dependency layer is cached separately: changing src/ only recompiles our
-# crate (~1 min), not the whole whatsapp-rust/mongodb graph. Cache mounts
-# keep the cargo registry/git checkouts between builds too.
+# crate (~1 min), not the whole whatsapp-rust/mongodb graph. Registry/git
+# checkouts are BuildKit cache mounts. NOTE: no cache mount on /app/target:
+# with one, cargo can mistake the dummy-main artifacts from the deps layer
+# for fresh (copied sources have older mtimes than the cached binary).
+# The `touch` after COPY forces cargo to see the real sources as newer.
 FROM rust:1-bookworm AS build
 WORKDIR /app
 COPY Cargo.toml Cargo.lock* ./
-# Dummy main so `cargo build` compiles + caches all dependencies first.
 RUN mkdir -p src && echo 'fn main() {}' > src/main.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/app/target \
-    cargo build --release && cp target/release/rust-wa-bot /tmp/deps-binary
+    cargo build --release
 COPY src ./src
+RUN find src -type f -exec touch {} +
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    --mount=type=cache,target=/app/target \
     cargo build --release && cp target/release/rust-wa-bot /usr/local/bin/rust-wa-bot && strip /usr/local/bin/rust-wa-bot
 
 FROM debian:bookworm-slim

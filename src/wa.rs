@@ -7,7 +7,6 @@ use std::sync::Arc;
 use whatsapp_rust::download::DownloadLimits;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::wacore::download::MediaType;
-use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::{protobuf::MessageField, UploadOptions};
 
@@ -23,7 +22,7 @@ fn sender_ids(info: &MessageInfo) -> (Vec<String>, String, String) {
     let mut ids = Vec::new();
     let mut pn = String::new();
     let mut lid = String::new();
-    let mut push = |j: &Jid, ids: &mut Vec<String>, pn: &mut String, lid: &mut String| {
+    let push = |j: &Jid, ids: &mut Vec<String>, pn: &mut String, lid: &mut String| {
         let u = j.user.to_string();
         if u.is_empty() {
             return;
@@ -913,7 +912,6 @@ async fn handle(ctx: MessageContext, state: AppState) {
                     Err(e) => {
                         reply(&ctx, &state, &format!("Error: {e}")).await;
                     }
-                    _ => {}
                 },
                 other => {
                     reply(&ctx, &state, &format!("Unknown sudo flag `{other}`. Try `-a`, `-rm` or `-c`.")).await;
@@ -1168,7 +1166,6 @@ async fn handle(ctx: MessageContext, state: AppState) {
             // Unknown command: stay silent (neon_bot parity).
         }
     }
-    let _ = human_duration(0);
 }
 
 fn restart_self() -> ! {

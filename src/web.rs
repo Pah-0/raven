@@ -60,6 +60,18 @@ fn forbidden() -> Response {
     (StatusCode::FORBIDDEN, Json(json!({"error": "sudo panel sessions cannot manage owners' media or accounts"}))).into_response()
 }
 
+fn session_cookie(sid: &str, headers: &HeaderMap) -> String {
+    let secure = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .map(|v| v.eq_ignore_ascii_case("https"))
+        .unwrap_or(false);
+    format!(
+        "panel_session={sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800{}",
+        if secure { "; Secure" } else { "" }
+    )
+}
+
 fn panel_disabled(state: &AppState) -> Option<Response> {
     if state.cfg.panel_password.is_empty() {
         Some((
@@ -96,7 +108,7 @@ async fn login(State(state): State<AppState>, headers: HeaderMap, Json(body): Js
     }
     let sid = random_token() + &random_token();
     state.sessions.lock().unwrap().insert(sid.clone(), PanelSession { role: PanelRole::Owner, ids: Vec::new() });
-    let cookie = format!("panel_session={sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800");
+    let cookie = session_cookie(&sid, &headers);
     let mut resp = Json(json!({"ok": true})).into_response();
     resp.headers_mut().insert(header::SET_COOKIE, cookie.parse().unwrap());
     resp
@@ -214,7 +226,7 @@ async fn otp_request(State(state): State<AppState>, Json(body): Json<OtpRequestB
 
 /// Sudo panel login with a code from /api/otp/request (10-minute validity,
 /// 5 attempts). Creates a limited Sudo session.
-async fn otp_login(State(state): State<AppState>, Json(body): Json<OtpLoginBody>) -> Response {
+async fn otp_login(State(state): State<AppState>, headers: HeaderMap, Json(body): Json<OtpLoginBody>) -> Response {
     if let Some(r) = panel_disabled(&state) {
         return r;
     }
@@ -250,7 +262,7 @@ async fn otp_login(State(state): State<AppState>, Json(body): Json<OtpLoginBody>
     drop(otps);
     let sid = random_token() + &random_token();
     state.sessions.lock().unwrap().insert(sid.clone(), PanelSession { role: PanelRole::Sudo, ids });
-    let cookie = format!("panel_session={sid}; HttpOnly; Path=/; SameSite=Lax; Max-Age=604800");
+    let cookie = session_cookie(&sid, &headers);
     let mut resp = Json(json!({"ok": true, "role": "sudo"})).into_response();
     resp.headers_mut().insert(header::SET_COOKIE, cookie.parse().unwrap());
     resp
@@ -292,7 +304,6 @@ async fn profile(State(state): State<AppState>) -> Json<Value> {
     let client = state.wa_client.lock().unwrap().clone();
     if let Some(client) = client {
         use whatsapp_rust::wacore::iq::contacts::ProfilePictureType;
-        use whatsapp_rust::wacore_binary::JidExt;
         use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget};
         let name = {
             let n = client.push_name();
@@ -364,7 +375,6 @@ async fn profile(State(state): State<AppState>) -> Json<Value> {
 /// and profile picture URL, server-cached like /api/profile.
 async fn sudo_profiles(State(state): State<AppState>) -> Json<Value> {
     use whatsapp_rust::wacore::iq::contacts::ProfilePictureType;
-    use whatsapp_rust::wacore_binary::JidExt;
     use whatsapp_rust::{ProfilePictureRequest, ProfilePictureTarget};
     let now = now_ts();
     let ttl = state.cfg.profile_cache_ttl_secs;
@@ -499,7 +509,7 @@ fn media_json(state: &AppState, m: &crate::db::MediaRow) -> Value {
 }
 
 async fn list_media(State(state): State<AppState>, headers: HeaderMap, Query(q): Query<PageQuery>) -> Response {
-    let session = match require_auth(&state, &headers) {
+    let _session = match require_auth(&state, &headers) {
         Ok(s) => s,
         Err(r) => return r,
     };
@@ -598,7 +608,7 @@ async fn extend_media(State(state): State<AppState>, headers: HeaderMap, Path(id
 }
 
 async fn list_bans(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let session = match require_auth(&state, &headers) {
+    let _session = match require_auth(&state, &headers) {
         Ok(s) => s,
         Err(r) => return r,
     };
@@ -670,7 +680,7 @@ async fn remove_ban(State(state): State<AppState>, headers: HeaderMap, Path(user
 }
 
 async fn list_sudo(State(state): State<AppState>, headers: HeaderMap) -> Response {
-    let session = match require_auth(&state, &headers) {
+    let _session = match require_auth(&state, &headers) {
         Ok(s) => s,
         Err(r) => return r,
     };
