@@ -175,7 +175,7 @@ impl Config {
             app_db_path: PathBuf::from(get("APP_DB_PATH", "./bot.db")),
             wa_db_path: PathBuf::from(get("WA_DB_PATH", "./whatsapp.db")),
             phone_number: std::env::var("PH_NUMBER").unwrap_or_default().trim().trim_start_matches('+').to_string(),
-            shell_bin: get("SHELL_BIN", "sh"),
+            shell_bin: get("SHELL_BIN", if cfg!(windows) { "cmd" } else { "sh" }),
             link_max_public_secs: {
                 let h: f64 = get("LINK_TTL_MAX_PUBLIC_HOURS", "24").parse().unwrap_or(24.0);
                 if h == 0.0 { -1 } else { (h * 3600.0) as i64 }

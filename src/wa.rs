@@ -1081,7 +1081,10 @@ async fn handle(ctx: MessageContext, state: AppState) {
             reply(&ctx, &state, "Running…").await;
             let out = tokio::time::timeout(
                 std::time::Duration::from_secs(120),
-                tokio::process::Command::new(&state.cfg.shell_bin).arg("-c").arg(args).output(),
+                tokio::process::Command::new(&state.cfg.shell_bin)
+                    .arg(if cfg!(windows) { "/c" } else { "-c" })
+                    .arg(args)
+                    .output(),
             )
             .await;
             let (stdout_s, stderr_s, status_note) = match out {
@@ -1171,9 +1174,24 @@ async fn handle(ctx: MessageContext, state: AppState) {
 fn restart_self() -> ! {
     let exe = std::env::current_exe().unwrap_or_else(|_| "rust-wa-bot".into());
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    use std::os::unix::process::CommandExt;
-    let err = std::process::Command::new(exe).args(&args).exec();
-    tracing::error!("restart exec failed: {err}");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let err = std::process::Command::new(exe).args(&args).exec();
+        tracing::error!("restart exec failed: {err}");
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows has no exec: spawn the replacement bot and mirror its exit
+        // code, so `.restart` still works (the old process exits afterwards).
+        match std::process::Command::new(&exe).args(&args).spawn() {
+            Ok(mut child) => match child.wait() {
+                Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+                Err(e) => tracing::error!("restart wait failed: {e}"),
+            },
+            Err(e) => tracing::error!("restart spawn failed: {e}"),
+        }
+    }
     std::process::exit(1);
 }
 
@@ -1228,7 +1246,24 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
             }
         });
 
-    if !state.cfg.phone_number.is_empty() {
+    // Only request a pair code when there is no paired device yet. Otherwise
+    // every boot fires a doomed pair-code IQ that races the reconnect and
+    // logs a `Failed to request pair code (server rejection: None)` warning.
+    let already_paired = rusqlite::Connection::open_with_flags(
+        &state.cfg.wa_db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .and_then(|c| {
+        c.query_row("SELECT pn FROM device LIMIT 1", [], |r| {
+            r.get::<_, Option<String>>(0)
+        })
+    })
+    .map(|pn| pn.map(|s| !s.is_empty()).unwrap_or(false))
+    .unwrap_or(false);
+    if already_paired {
+        tracing::info!("already paired (WA device present); skipping pair-code request");
+    }
+    if !state.cfg.phone_number.is_empty() && !already_paired {
         builder = builder.with_pair_code(whatsapp_rust::pair_code::PairCodeOptions {
             phone_number: state.cfg.phone_number.clone(),
             ..Default::default()

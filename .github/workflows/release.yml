@@ -70,10 +70,12 @@ jobs:
       - uses: taiki-e/install-action@main
         with:
           tool: cargo-ndk
+      - name: Add Android rust target
+        run: rustup target add aarch64-linux-android
       - name: Build for Android ARM64
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
-        run: cargo ndk -t arm64-v8a build --release --locked
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.0.12077973"
+          cargo ndk -t arm64-v8a build --release --locked
       - name: Archive and checksum
         run: |
           cd target/aarch64-linux-android/release
