@@ -1212,7 +1212,11 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
                 .with_os(state.cfg.device_os.clone())
                 .with_platform_type(wa::device_props::PlatformType::ANDROID_PHONE),
         )
-        .skip_history_sync()
+        // NOTE: do not skip history sync. With skip on, the library acks the
+        // payload receipt but drops it (RejectAndAcknowledge); the companion
+        // then never finishes syncing and WhatsApp removes the device
+        // (device_removed) after ~a day. Processed payloads dispatch as
+        // Event::HistorySync, not into on_message, so no replay risk.
         .on_qr_code(move |code, _timeout| {
             let st = st_qr.clone();
             async move {
