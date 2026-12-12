@@ -137,8 +137,10 @@ pub struct Config {
     pub database_url: String,
     /// Mongo database name override (MONGO_DB); falls back to the URI's db, then `raven`.
     pub mongo_db_name: Option<String>,
-    /// Device OS name shown in WhatsApp's Linked devices list (DEVICE_OS).
-    /// Applied at pairing time; changing it later needs a re-pair to take effect.
+    /// OS inside the browser bracket in WhatsApp's Linked devices list:
+    /// "Chrome (<os>)" (DEVICE_OS). Must be a recognized OS name (Linux,
+    /// Ubuntu, Windows, Mac OS, Android...); the server rejects branding
+    /// strings there. Applied at pairing time; changing it needs a re-pair.
     pub device_os: String,
 }
 
@@ -180,7 +182,7 @@ impl Config {
                 let h: f64 = get("LINK_TTL_MAX_PUBLIC_HOURS", "24").parse().unwrap_or(24.0);
                 if h == 0.0 { -1 } else { (h * 3600.0) as i64 }
             },
-            device_os: get("DEVICE_OS", &format!("Raven (v{})", env!("CARGO_PKG_VERSION"))),
+            device_os: get("DEVICE_OS", "Linux"),
             database_url: std::env::var("DATABASE_URL").unwrap_or_default().trim().to_string(),
             mongo_db_name: std::env::var("MONGO_DB").ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty()),
             defer_below_secs: {

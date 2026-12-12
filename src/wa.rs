@@ -1202,10 +1202,16 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
     let st_qr = state.clone();
     let mut builder = Bot::builder()
         .with_backend(backend)
-        // Linked-devices display name: the library default os is "rust";
-        // show the project name instead (DEVICE_OS, default `Raven (v<version>)`).
+        // Linked-devices identity: use the valid browser row (platform CHROME
+        // + a recognized OS name) so the pair-code display is a server-accepted
+        // "Chrome (<os>)". A branding os with platform UNKNOWN mismatches the
+        // browser-row sync defaults and is suspected in the 2026-12-12
+        // server-side `device_removed` death. The bracket OS is DEVICE_OS
+        // (default Linux); branding cannot go there or in the browser name.
         .with_device_props(
-            whatsapp_rust::wacore::store::DevicePropsOverride::new().with_os(state.cfg.device_os.clone()),
+            whatsapp_rust::wacore::store::DevicePropsOverride::new()
+                .with_os(state.cfg.device_os.clone())
+                .with_platform_type(wa::device_props::PlatformType::CHROME),
         )
         .skip_history_sync()
         .on_qr_code(move |code, _timeout| {
@@ -1266,6 +1272,10 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
     if !state.cfg.phone_number.is_empty() && !already_paired {
         builder = builder.with_pair_code(whatsapp_rust::pair_code::PairCodeOptions {
             phone_number: state.cfg.phone_number.clone(),
+            // Verbatim bracket OS for "Chrome (<os>)"; same value as the
+            // device-props os so pair-code display and props agree. Platform
+            // id is derived from props platform_type (CHROME above).
+            display_os: Some(state.cfg.device_os.clone()),
             ..Default::default()
         });
         let st_pc = state.clone();
