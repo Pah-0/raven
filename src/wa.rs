@@ -1202,16 +1202,15 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
     let st_qr = state.clone();
     let mut builder = Bot::builder()
         .with_backend(backend)
-        // Linked-devices identity: use the valid browser row (platform CHROME
-        // + a recognized OS name) so the pair-code display is a server-accepted
-        // "Chrome (<os>)". A branding os with platform UNKNOWN mismatches the
-        // browser-row sync defaults and is suspected in the 2026-12-12
-        // server-side `device_removed` death. The bracket OS is DEVICE_OS
-        // (default Linux); branding cannot go there or in the browser name.
+        // Linked-devices identity: Android-phone platform (android icon in
+        // Linked devices). The bracket text is DEVICE_OS (default "Raven"),
+        // sent verbatim as the pair-code display_os below, giving the display
+        // "Android (Raven)". Platform UNKNOWN previously produced a generic
+        // icon; the platform (not the os string) controls the icon.
         .with_device_props(
             whatsapp_rust::wacore::store::DevicePropsOverride::new()
                 .with_os(state.cfg.device_os.clone())
-                .with_platform_type(wa::device_props::PlatformType::CHROME),
+                .with_platform_type(wa::device_props::PlatformType::ANDROID_PHONE),
         )
         .skip_history_sync()
         .on_qr_code(move |code, _timeout| {
@@ -1272,9 +1271,10 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
     if !state.cfg.phone_number.is_empty() && !already_paired {
         builder = builder.with_pair_code(whatsapp_rust::pair_code::PairCodeOptions {
             phone_number: state.cfg.phone_number.clone(),
-            // Verbatim bracket OS for "Chrome (<os>)"; same value as the
-            // device-props os so pair-code display and props agree. Platform
-            // id is derived from props platform_type (CHROME above).
+            // Pin the Android-phone platform id explicitly (props alone derive
+            // Chrome for Android types); display_os is the verbatim bracket
+            // text, giving "Android (<DEVICE_OS>)", default "Android (Raven)".
+            platform_id: Some(whatsapp_rust::wacore::companion_reg::CompanionWebClientType::AndroidPhone),
             display_os: Some(state.cfg.device_os.clone()),
             ..Default::default()
         });
