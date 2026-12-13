@@ -1202,11 +1202,14 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
     let st_qr = state.clone();
     let mut builder = Bot::builder()
         .with_backend(backend)
-        // Linked-devices identity: Android-phone platform (android icon in
-        // Linked devices). The bracket text is DEVICE_OS (default "Raven"),
-        // sent verbatim as the pair-code display_os below, giving the display
-        // "Android (Raven)". Platform UNKNOWN previously produced a generic
-        // icon; the platform (not the os string) controls the icon.
+        // Linked-devices identity (mirrors the neonize fork): registration
+        // DeviceProps carry the real Android identity — platform ANDROID_PHONE
+        // (android icon) + os = bracket text (DEVICE_OS, default "Raven"), so
+        // the phone renders "Android (Raven)". The pair-code hello display is
+        // canonicalized to "Chrome (Mac OS)" below, because the server strictly
+        // validates companion_platform_display (Baileys #2560; neonize client.py
+        // does the same). Sending "Android (Raven)" as the hello display gets
+        // a bad-request. Platform UNKNOWN previously produced a generic icon.
         .with_device_props(
             whatsapp_rust::wacore::store::DevicePropsOverride::new()
                 .with_os(state.cfg.device_os.clone())
@@ -1275,11 +1278,13 @@ pub async fn build_bot(state: AppState) -> anyhow::Result<Bot> {
     if !state.cfg.phone_number.is_empty() && !already_paired {
         builder = builder.with_pair_code(whatsapp_rust::pair_code::PairCodeOptions {
             phone_number: state.cfg.phone_number.clone(),
-            // Pin the Android-phone platform id explicitly (props alone derive
-            // Chrome for Android types); display_os is the verbatim bracket
-            // text, giving "Android (<DEVICE_OS>)", default "Android (Raven)".
-            platform_id: Some(whatsapp_rust::wacore::companion_reg::CompanionWebClientType::AndroidPhone),
-            display_os: Some(state.cfg.device_os.clone()),
+            // Hello display must be the canonical pair the server accepts for
+            // Android registrations: platform id derives to Chrome from the
+            // ANDROID_PHONE props, and display_os "Mac OS" verbatim yields
+            // "Chrome (Mac OS)" (neonize fork / Baileys #2560). The phone's
+            // Linked-devices label comes from the registered props above,
+            // not from this hello string.
+            display_os: Some("Mac OS".to_string()),
             ..Default::default()
         });
         let st_pc = state.clone();

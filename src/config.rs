@@ -137,10 +137,10 @@ pub struct Config {
     pub database_url: String,
     /// Mongo database name override (MONGO_DB); falls back to the URI's db, then `raven`.
     pub mongo_db_name: Option<String>,
-    /// Bracket text in WhatsApp's Linked devices list: "Android (<DEVICE_OS>)".
-    /// Sent verbatim as the pair-code display_os; the Android-phone platform
-    /// identity supplies the icon. Default "Raven". Applied at pairing time;
-    /// changing it needs a re-pair.
+    /// Bracket text in WhatsApp's Linked devices list: "Android (<DEVICE_OS>)",
+    /// from the registered DeviceProps os (Android-phone platform supplies the
+    /// icon). Default "Raven". Applied at pairing time; changing it needs a
+    /// re-pair. (The pair-code hello display is canonicalized separately.)
     pub device_os: String,
 }
 
